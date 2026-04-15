@@ -1,0 +1,1778 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ark Architect - Biblical Puzzle Game</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700;900&family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            overflow: hidden; background: #0f172a;
+            font-family: 'Inter', sans-serif; color: #f8fafc;
+            user-select: none; -webkit-user-select: none;
+        }
+        #gameCanvas {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            display: block; cursor: crosshair;
+        }
+
+        /* ============ OVERLAYS ============ */
+        .overlay {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            z-index: 100; transition: opacity 0.5s;
+            background: rgba(10, 15, 30, 0.88);
+            backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+        }
+        .overlay.hidden { opacity: 0; pointer-events: none; }
+
+        .game-title {
+            font-family: 'Cinzel', serif; font-weight: 900;
+            font-size: clamp(36px, 8vw, 72px);
+            color: #fbbf24; text-align: center;
+            text-shadow: 0 4px 20px rgba(251,191,36,0.3);
+            margin-bottom: 8px; letter-spacing: 3px;
+        }
+        .game-subtitle {
+            font-family: 'Cinzel', serif; font-weight: 400;
+            font-size: clamp(14px, 2.5vw, 20px);
+            color: #94a3b8; text-align: center;
+            margin-bottom: 30px; font-style: italic;
+        }
+        .game-desc {
+            font-size: clamp(13px, 2vw, 16px);
+            color: #cbd5e1; text-align: center;
+            max-width: 500px; line-height: 1.7;
+            margin-bottom: 30px;
+        }
+        .scripture-box {
+            background: rgba(251,191,36,0.08); border-left: 3px solid #fbbf24;
+            padding: 16px 24px; border-radius: 0 8px 8px 0;
+            max-width: 480px; margin-bottom: 30px;
+        }
+        .scripture-ref {
+            font-family: 'Cinzel', serif; font-size: 13px;
+            color: #fbbf24; margin-bottom: 6px; font-weight: 700;
+        }
+        .scripture-text {
+            font-size: 14px; color: #e2e8f0; line-height: 1.6;
+            font-style: italic;
+        }
+
+        .btn {
+            padding: 14px 44px; font-size: 17px; font-weight: 700;
+            cursor: pointer; border: none; border-radius: 10px;
+            color: #0f172a; transition: all 0.25s;
+            font-family: 'Cinzel', serif; letter-spacing: 1px;
+            text-transform: uppercase; margin: 6px;
+        }
+        .btn-primary { background: linear-gradient(135deg, #fbbf24, #f59e0b); }
+        .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 6px 25px rgba(251,191,36,0.4); }
+        .btn-secondary { background: rgba(148,163,184,0.2); color: #e2e8f0; border: 1px solid rgba(148,163,184,0.3); }
+        .btn-secondary:hover { background: rgba(148,163,184,0.35); }
+        .btn-danger { background: linear-gradient(135deg, #ef4444, #dc2626); color: white; }
+        .btn-danger:hover { transform: translateY(-2px); box-shadow: 0 6px 25px rgba(239,68,68,0.4); }
+
+        /* ============ HUD ============ */
+        #hud {
+            position: fixed; top: 16px; left: 16px; z-index: 50;
+            pointer-events: none; width: 220px;
+        }
+        .hud-card {
+            background: rgba(15, 23, 42, 0.7); padding: 12px 16px;
+            border-radius: 10px; border: 1px solid rgba(255,255,255,0.08);
+            backdrop-filter: blur(6px); margin-bottom: 8px;
+        }
+        .hud-label {
+            font-size: 10px; opacity: 0.6; text-transform: uppercase;
+            letter-spacing: 1.5px; font-weight: 600; margin-bottom: 4px;
+        }
+        .hud-value { font-size: 22px; font-weight: 700; }
+        .hud-row { display: flex; justify-content: space-between; align-items: center; }
+        .hud-small { font-size: 14px; font-weight: 600; }
+        #flood-bar-bg {
+            width: 100%; height: 10px; background: rgba(51,65,85,0.8);
+            border-radius: 5px; overflow: hidden; margin-top: 6px;
+        }
+        #flood-bar {
+            height: 100%; width: 0%; border-radius: 5px;
+            background: linear-gradient(90deg, #38bdf8, #818cf8, #c084fc);
+            transition: width 0.3s;
+        }
+        #next-animal-display {
+            display: flex; align-items: center; gap: 10px;
+        }
+        #next-animal-emoji { font-size: 28px; }
+        #next-animal-name { font-size: 16px; font-weight: 700; }
+
+        /* ============ WAVE HUD ============ */
+        #wave-hud {
+            position: fixed; top: 16px; right: 16px; z-index: 50;
+            pointer-events: none; width: 200px;
+        }
+        .wave-hud-card {
+            background: rgba(15, 23, 42, 0.7); padding: 12px 16px;
+            border-radius: 10px; border: 1px solid rgba(251,191,36,0.2);
+            backdrop-filter: blur(6px); margin-bottom: 8px;
+        }
+        .wave-number {
+            font-family: 'Cinzel', serif; font-size: 12px;
+            color: #fbbf24; font-weight: 700; margin-bottom: 2px;
+        }
+        .wave-name {
+            font-family: 'Cinzel', serif; font-size: 14px;
+            color: #e2e8f0; font-weight: 400;
+        }
+
+        /* ============ PAIRS TRACKER ============ */
+        .pair-slot {
+            display: inline-flex; align-items: center; justify-content: center;
+            width: 36px; height: 36px; border-radius: 8px; margin: 2px;
+            border: 2px solid rgba(255,255,255,0.15);
+            font-size: 18px; background: rgba(30,41,59,0.5);
+            transition: all 0.3s;
+        }
+        .pair-slot.filled {
+            border-color: #fbbf24; background: rgba(251,191,36,0.15);
+            transform: scale(1.1);
+        }
+
+        /* ============ TUTORIAL ============ */
+        .tutorial-grid {
+            display: grid; grid-template-columns: 1fr 1fr;
+            gap: 16px; max-width: 500px; margin: 20px 0;
+        }
+        .tutorial-item {
+            background: rgba(30,41,59,0.5); padding: 16px;
+            border-radius: 10px; text-align: center;
+            border: 1px solid rgba(255,255,255,0.06);
+        }
+        .tutorial-icon { font-size: 32px; margin-bottom: 8px; }
+        .tutorial-title { font-size: 13px; font-weight: 700; color: #fbbf24; margin-bottom: 4px; }
+        .tutorial-desc { font-size: 12px; color: #94a3b8; line-height: 1.4; }
+
+        /* ============ ANIMAL QUEUE ============ */
+        #queue-display {
+            position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+            z-index: 50; pointer-events: none;
+            display: flex; align-items: center; gap: 8px;
+        }
+        .queue-label {
+            font-size: 10px; text-transform: uppercase;
+            letter-spacing: 1.5px; opacity: 0.5; margin-right: 4px;
+        }
+        .queue-animal {
+            width: 40px; height: 40px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 20px; background: rgba(15,23,42,0.7);
+            border: 2px solid rgba(255,255,255,0.15);
+            backdrop-filter: blur(4px);
+        }
+        .queue-animal.active {
+            border-color: #fbbf24; transform: scale(1.2);
+            box-shadow: 0 0 15px rgba(251,191,36,0.3);
+        }
+
+        /* ============ TOAST NOTIFICATIONS ============ */
+        #toast-container {
+            position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            z-index: 200; pointer-events: none; text-align: center;
+        }
+        .toast {
+            font-family: 'Cinzel', serif; font-size: 28px;
+            font-weight: 700; color: #fbbf24;
+            text-shadow: 0 2px 20px rgba(251,191,36,0.5);
+            animation: toastAnim 1.5s ease-out forwards;
+            white-space: nowrap;
+        }
+        .toast-green { color: #4ade80; text-shadow: 0 2px 20px rgba(74,222,128,0.5); }
+        .toast-red { color: #f87171; text-shadow: 0 2px 20px rgba(248,113,113,0.5); }
+        @keyframes toastAnim {
+            0% { opacity: 0; transform: translateY(20px) scale(0.8); }
+            20% { opacity: 1; transform: translateY(0) scale(1); }
+            80% { opacity: 1; transform: translateY(-10px); }
+            100% { opacity: 0; transform: translateY(-40px); }
+        }
+
+        /* ============ RESPONSIVE ============ */
+        @media (max-width: 640px) {
+            #hud { width: 160px; left: 8px; top: 8px; }
+            .hud-card { padding: 8px 10px; }
+            .hud-value { font-size: 18px; }
+            #wave-hud { width: 150px; right: 8px; top: 8px; }
+            .tutorial-grid { grid-template-columns: 1fr; max-width: 300px; }
+            .queue-animal { width: 32px; height: 32px; font-size: 16px; }
+        }
+    </style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+
+<!-- ============ HUD ============ -->
+<div id="hud" class="hidden">
+    <div class="hud-card">
+        <div class="hud-label">Score</div>
+        <div class="hud-value" id="score-display">0</div>
+    </div>
+    <div class="hud-card">
+        <div class="hud-label">Next Animal</div>
+        <div id="next-animal-display">
+            <span id="next-animal-emoji">?</span>
+            <span id="next-animal-name">--</span>
+        </div>
+    </div>
+    <div class="hud-card">
+        <div class="hud-label">Flood Level</div>
+        <div id="flood-bar-bg"><div id="flood-bar"></div></div>
+    </div>
+    <div class="hud-card">
+        <div class="hud-label">Pairs</div>
+        <div id="pairs-tracker"></div>
+    </div>
+</div>
+
+<div id="wave-hud" class="hidden">
+    <div class="wave-hud-card">
+        <div class="wave-number" id="wave-num">WAVE 1</div>
+        <div class="wave-name" id="wave-name-display">The Small Beginnings</div>
+    </div>
+</div>
+
+<div id="queue-display" class="hidden">
+    <span class="queue-label">Coming Up</span>
+</div>
+
+<!-- ============ TOAST ============ -->
+<div id="toast-container"></div>
+
+<!-- ============ START SCREEN ============ -->
+<div id="start-screen" class="overlay">
+    <div class="game-title">ARK ARCHITECT</div>
+    <div class="game-subtitle">A Biblical Puzzle of Balance & Faith</div>
+    <div class="scripture-box">
+        <div class="scripture-ref">Genesis 6:14</div>
+        <div class="scripture-text">"Make thee an ark of gopher wood; rooms shalt thou make in the ark, and shalt pitch it within and without with pitch."</div>
+    </div>
+    <div class="game-desc">
+        Load animals onto Noah's Ark by clicking to drop them from above.
+        Match animals of the same kind to create pairs. Keep the Ark balanced
+        as the flood waters rise. If the Ark capsizes or an animal falls overboard, the voyage is lost!
+    </div>
+    <div>
+        <button class="btn btn-primary" onclick="startGame()">BEGIN VOYAGE</button>
+        <br>
+        <button class="btn btn-secondary" onclick="showTutorial()" style="margin-top:8px;">HOW TO PLAY</button>
+    </div>
+</div>
+
+<!-- ============ TUTORIAL SCREEN ============ -->
+<div id="tutorial-screen" class="overlay hidden">
+    <div class="game-title" style="font-size: clamp(28px,5vw,42px);">HOW TO PLAY</div>
+    <div class="tutorial-grid">
+        <div class="tutorial-item">
+            <div class="tutorial-icon">🖱️</div>
+            <div class="tutorial-title">Drop Animals</div>
+            <div class="tutorial-desc">Click anywhere to drop the next animal from above</div>
+        </div>
+        <div class="tutorial-item">
+            <div class="tutorial-icon">🔗</div>
+            <div class="tutorial-title">Match Pairs</div>
+            <div class="tutorial-desc">Same-type animals lock together when they touch</div>
+        </div>
+        <div class="tutorial-item">
+            <div class="tutorial-icon">⚖️</div>
+            <div class="tutorial-title">Stay Balanced</div>
+            <div class="tutorial-desc">Keep weight even on both sides to prevent capsizing</div>
+        </div>
+        <div class="tutorial-item">
+            <div class="tutorial-icon">🌊</div>
+            <div class="tutorial-title">Survive the Flood</div>
+            <div class="tutorial-desc">Waters rise each wave - complete pairs before it's too late</div>
+        </div>
+        <div class="tutorial-item">
+            <div class="tutorial-icon">🐘</div>
+            <div class="tutorial-title">Weight Matters</div>
+            <div class="tutorial-desc">Heavy animals tip the ark more - place them carefully!</div>
+        </div>
+        <div class="tutorial-item">
+            <div class="tutorial-icon">📜</div>
+            <div class="tutorial-title">Complete Waves</div>
+            <div class="tutorial-desc">Pair all animals to advance through 6 challenging waves</div>
+        </div>
+    </div>
+    <button class="btn btn-primary" onclick="hideTutorial()">GOT IT</button>
+</div>
+
+<!-- ============ WAVE INTRO SCREEN ============ -->
+<div id="wave-screen" class="overlay hidden" onclick="beginPlaying()">
+    <div class="game-subtitle" id="wave-intro-subtitle" style="margin-bottom:8px;">WAVE 1</div>
+    <div class="game-title" style="font-size: clamp(28px,6vw,48px); margin-bottom:16px;" id="wave-intro-title">The Small Beginnings</div>
+    <div class="scripture-box">
+        <div class="scripture-ref" id="wave-intro-ref">Genesis 6:20</div>
+        <div class="scripture-text" id="wave-intro-scripture">"Of fowls after their kind..."</div>
+    </div>
+    <div class="game-desc" id="wave-intro-desc">Load the gentle creatures safely aboard.</div>
+    <div style="color:#94a3b8; font-size:14px; margin-top:10px;">Click anywhere to begin...</div>
+</div>
+
+<!-- ============ WAVE COMPLETE SCREEN ============ -->
+<div id="wave-complete-screen" class="overlay hidden">
+    <div class="game-title" style="font-size: clamp(28px,6vw,42px); color: #4ade80;">WAVE COMPLETE!</div>
+    <div class="game-subtitle" id="wave-complete-name" style="color:#94a3b8;">Wave Name</div>
+    <div style="margin: 20px 0;">
+        <div class="hud-label" style="text-align:center;">Pairs Saved</div>
+        <div class="hud-value" style="text-align:center; font-size:36px;" id="wave-complete-pairs">0</div>
+    </div>
+    <div class="scripture-box">
+        <div class="scripture-ref" id="wave-complete-ref">Genesis 7:1</div>
+        <div class="scripture-text" id="wave-complete-scripture">"Come thou and all thy house into the ark."</div>
+    </div>
+    <button class="btn btn-primary" onclick="nextWave()">NEXT WAVE</button>
+</div>
+
+<!-- ============ GAME OVER SCREEN ============ -->
+<div id="gameover-screen" class="overlay hidden">
+    <div class="game-title" style="color: #f87171;">CAPSIZED!</div>
+    <div class="game-subtitle" id="gameover-reason" style="color:#94a3b8;">The Ark took on too much water.</div>
+    <div style="margin: 20px 0;">
+        <div class="hud-label" style="text-align:center;">Final Score</div>
+        <div class="hud-value" style="text-align:center; font-size:36px;" id="gameover-score">0</div>
+    </div>
+    <div style="margin: 10px 0;">
+        <div class="hud-label" style="text-align:center;">Best Score</div>
+        <div class="hud-value" style="text-align:center; font-size:24px; color:#fbbf24;" id="gameover-best">0</div>
+    </div>
+    <div class="scripture-box">
+        <div class="scripture-ref">Genesis 7:11</div>
+        <div class="scripture-text">"In the six hundredth year of Noah's life... were all the fountains of the great deep broken up."</div>
+    </div>
+    <button class="btn btn-danger" onclick="restartGame()">TRY AGAIN</button>
+    <button class="btn btn-secondary" onclick="goToMenu()">MENU</button>
+</div>
+
+<!-- ============ VICTORY SCREEN ============ -->
+<div id="victory-screen" class="overlay hidden">
+    <div class="game-title" style="color: #fbbf24;">ALL CREATURES SAVED!</div>
+    <div class="game-subtitle" style="color:#94a3b8;">The Ark sailed safely through the Great Flood</div>
+    <div style="margin: 20px 0;">
+        <div class="hud-label" style="text-align:center;">Total Score</div>
+        <div class="hud-value" style="text-align:center; font-size:36px;" id="victory-score">0</div>
+    </div>
+    <div style="margin: 10px 0;">
+        <div class="hud-label" style="text-align:center;">Pairs Saved</div>
+        <div class="hud-value" style="text-align:center; font-size:28px; color:#4ade80;" id="victory-pairs">0</div>
+    </div>
+    <div class="scripture-box">
+        <div class="scripture-ref">Genesis 8:1</div>
+        <div class="scripture-text">"And God remembered Noah, and every living thing, and all the cattle that was with him in the ark: and God made a wind to pass over the earth, and the waters asswaged."</div>
+    </div>
+    <button class="btn btn-primary" onclick="restartGame()">PLAY AGAIN</button>
+</div>
+
+<script>
+// ================================================================
+//  MATTER.JS ALIASES
+// ================================================================
+const { Engine, Runner, Bodies, Composite, Constraint, Events, Body, Vector } = Matter;
+
+// ================================================================
+//  CONFIGURATION
+// ================================================================
+const CONFIG = {
+    arkWidth: 380,
+    arkHeight: 50,
+    wallThickness: 22,
+    wallHeight: 140,
+    criticalAngle: 0.55,
+    buoyancyStrength: 0.0006,
+    baseFloodSpeed: 0.015,
+    gravity: 1.2,
+    animalTypes: {
+        sheep:    { emoji: '\u{1F411}', color: '#4ade80', bgColor: '#166534', radius: 20, density: 0.006, label: 'Sheep',    weightClass: 'light' },
+        rabbit:   { emoji: '\u{1F430}', color: '#f9a8d4', bgColor: '#831843', radius: 15, density: 0.004, label: 'Rabbit',   weightClass: 'light' },
+        deer:     { emoji: '\u{1F98C}', color: '#c084fc', bgColor: '#581c87', radius: 22, density: 0.014, label: 'Deer',     weightClass: 'medium' },
+        giraffe:  { emoji: '\u{1F992}', color: '#fbbf24', bgColor: '#78350f', radius: 24, density: 0.020, label: 'Giraffe',  weightClass: 'heavy' },
+        elephant: { emoji: '\u{1F418}', color: '#f87171', bgColor: '#7f1d1d', radius: 30, density: 0.038, label: 'Elephant', weightClass: 'heavy' },
+        dove:     { emoji: '\u{1F54A}\uFE0F', color: '#e2e8f0', bgColor: '#334155', radius: 13, density: 0.005, label: 'Dove',     weightClass: 'light' },
+    },
+};
+
+// ================================================================
+//  WAVE DEFINITIONS
+// ================================================================
+const WAVES = [
+    {
+        id: 1, name: "The Small Beginnings",
+        ref: "Genesis 6:20",
+        scripture: "Of fowls after their kind, and of cattle after their kind, of every creeping thing of the earth after his kind, two of every sort shall come unto thee, to keep them alive.",
+        desc: "Load the gentle creatures safely aboard.",
+        animals: { sheep: 4, rabbit: 4, dove: 2 },
+        floodSpeed: 0.012, swayMul: 0.4, maxFlood: 35,
+    },
+    {
+        id: 2, name: "Growing Herd",
+        ref: "Genesis 7:2",
+        scripture: "Of every clean beast thou shalt take to thee by sevens, the male and his female: and of beasts that are not clean by two, the male and his female.",
+        desc: "The herd expands. Balance with care!",
+        animals: { sheep: 4, rabbit: 2, deer: 4 },
+        floodSpeed: 0.018, swayMul: 0.6, maxFlood: 45,
+    },
+    {
+        id: 3, name: "The Tall Arrive",
+        ref: "Genesis 7:8",
+        scripture: "Of clean beasts, and of beasts that are not clean, and of fowls, and of every thing that creepeth upon the earth.",
+        desc: "Tall creatures test your balance skills.",
+        animals: { deer: 2, giraffe: 4, sheep: 2 },
+        floodSpeed: 0.024, swayMul: 0.75, maxFlood: 55,
+    },
+    {
+        id: 4, name: "Heavy Burden",
+        ref: "Genesis 7:9",
+        scripture: "There went in two and two unto Noah into the ark, the male and the female, as God had commanded Noah.",
+        desc: "The heaviest creatures need steady hands!",
+        animals: { giraffe: 2, elephant: 4, deer: 2 },
+        floodSpeed: 0.03, swayMul: 0.9, maxFlood: 65,
+    },
+    {
+        id: 5, name: "The Great Flood",
+        ref: "Genesis 7:10",
+        scripture: "And it came to pass after seven days, that the waters of the flood were upon the earth.",
+        desc: "All creatures must board before the waters rise!",
+        animals: { sheep: 2, deer: 2, giraffe: 2, elephant: 2, dove: 2 },
+        floodSpeed: 0.035, swayMul: 1.0, maxFlood: 75,
+    },
+    {
+        id: 6, name: "The Final Voyage",
+        ref: "Genesis 8:1",
+        scripture: "And God remembered Noah, and every living thing, and all the cattle that was with him in the ark.",
+        desc: "The ultimate test. Save them all!",
+        animals: { sheep: 4, rabbit: 4, deer: 4, giraffe: 4, elephant: 4, dove: 2 },
+        floodSpeed: 0.04, swayMul: 1.2, maxFlood: 90,
+    },
+];
+
+// ================================================================
+//  AUDIO ENGINE (Web Audio API)
+// ================================================================
+class AudioEngine {
+    constructor() {
+        this.ctx = null;
+        this.initialized = false;
+        this.rainNode = null;
+        this.rainGain = null;
+    }
+
+    init() {
+        if (this.initialized) return;
+        try {
+            this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+            this.masterGain = this.ctx.createGain();
+            this.masterGain.gain.value = 0.3;
+            this.masterGain.connect(this.ctx.destination);
+            this.initialized = true;
+        } catch(e) {
+            console.warn('Audio not available:', e);
+        }
+    }
+
+    playTone(freq, duration, type, vol, detune) {
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type || 'sine';
+        osc.frequency.value = freq;
+        if (detune) osc.detune.value = detune;
+        gain.gain.setValueAtTime(vol || 0.2, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start();
+        osc.stop(this.ctx.currentTime + duration);
+    }
+
+    playNoise(duration, vol, filterFreq, filterType) {
+        if (!this.ctx) return;
+        const bufferSize = this.ctx.sampleRate * duration;
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = filterType || 'lowpass';
+        filter.frequency.value = filterFreq || 300;
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(vol || 0.15, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.masterGain);
+        noise.start();
+        noise.stop(this.ctx.currentTime + duration);
+    }
+
+    thud() { this.playNoise(0.1, 0.25, 150, 'lowpass'); }
+    splash() { this.playNoise(0.25, 0.12, 800, 'bandpass'); }
+    creak() {
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(80 + Math.random() * 40, this.ctx.currentTime);
+        osc.frequency.linearRampToValueAtTime(60, this.ctx.currentTime + 0.3);
+        gain.gain.setValueAtTime(0.08, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.35);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start();
+        osc.stop(this.ctx.currentTime + 0.4);
+    }
+    ding() {
+        this.playTone(880, 0.4, 'sine', 0.2);
+        this.playTone(1320, 0.3, 'sine', 0.12);
+    }
+    thunder() { this.playNoise(1.5, 0.2, 100, 'lowpass'); }
+    waveComplete() {
+        this.playTone(523, 0.2, 'sine', 0.15);
+        setTimeout(() => this.playTone(659, 0.2, 'sine', 0.15), 150);
+        setTimeout(() => this.playTone(784, 0.4, 'sine', 0.2), 300);
+    }
+    gameOver() {
+        this.playTone(330, 0.3, 'sine', 0.15);
+        setTimeout(() => this.playTone(277, 0.3, 'sine', 0.15), 200);
+        setTimeout(() => this.playTone(220, 0.5, 'sine', 0.2), 400);
+    }
+    victory() {
+        const notes = [523, 587, 659, 698, 784, 880, 988, 1047];
+        notes.forEach((n, i) => {
+            setTimeout(() => this.playTone(n, 0.25, 'sine', 0.12), i * 100);
+        });
+    }
+
+    startRain() {
+        if (!this.ctx || this.rainNode) return;
+        const bufferSize = this.ctx.sampleRate * 4;
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+        this.rainNode = this.ctx.createBufferSource();
+        this.rainNode.buffer = buffer;
+        this.rainNode.loop = true;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = 400;
+        filter.Q.value = 0.5;
+        this.rainGain = this.ctx.createGain();
+        this.rainGain.gain.value = 0.03;
+        this.rainNode.connect(filter);
+        filter.connect(this.rainGain);
+        this.rainGain.connect(this.masterGain);
+        this.rainNode.start();
+    }
+
+    setRainVolume(v) {
+        if (this.rainGain) this.rainGain.gain.value = v;
+    }
+
+    stopRain() {
+        if (this.rainNode) {
+            try { this.rainNode.stop(); } catch(e) {}
+            this.rainNode = null;
+            this.rainGain = null;
+        }
+    }
+}
+
+const audio = new AudioEngine();
+
+// ================================================================
+//  PARTICLE SYSTEM
+// ================================================================
+class ParticleSystem {
+    constructor() { this.particles = []; }
+
+    emit(x, y, count, opts) {
+        for (let i = 0; i < count; i++) {
+            this.particles.push({
+                x, y,
+                vx: (Math.random() - 0.5) * (opts.spread || 4),
+                vy: (Math.random() - 0.5) * (opts.spread || 4) - (opts.upward || 0),
+                life: opts.life || 1,
+                maxLife: opts.life || 1,
+                size: opts.size || 3,
+                color: opts.color || '#ffffff',
+                gravity: opts.gravity || 0,
+            });
+        }
+    }
+
+    update(dt) {
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+            const p = this.particles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.vy += p.gravity;
+            p.life -= dt;
+            if (p.life <= 0) this.particles.splice(i, 1);
+        }
+    }
+
+    draw(ctx) {
+        this.particles.forEach(p => {
+            const alpha = Math.max(0, p.life / p.maxLife);
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size * alpha, 0, Math.PI * 2);
+            ctx.fill();
+        });
+        ctx.globalAlpha = 1;
+    }
+}
+
+const particles = new ParticleSystem();
+
+// ================================================================
+//  RAIN SYSTEM
+// ================================================================
+let rainDrops = [];
+function initRain(count) {
+    rainDrops = [];
+    for (let i = 0; i < count; i++) {
+        rainDrops.push({
+            x: Math.random() * 2000,
+            y: Math.random() * 1200,
+            speed: 8 + Math.random() * 12,
+            length: 10 + Math.random() * 20,
+            opacity: 0.1 + Math.random() * 0.3,
+        });
+    }
+}
+
+function updateRain(dt) {
+    const windX = Math.sin(Date.now() * 0.0003) * 2;
+    rainDrops.forEach(d => {
+        d.y += d.speed;
+        d.x += windX;
+        if (d.y > H + 20) { d.y = -20; d.x = Math.random() * W; }
+        if (d.x > W + 20) d.x = -20;
+        if (d.x < -20) d.x = W + 20;
+    });
+}
+
+function drawRain(ctx) {
+    ctx.strokeStyle = 'rgba(174, 194, 224, 0.35)';
+    ctx.lineWidth = 1.5;
+    rainDrops.forEach(d => {
+        ctx.globalAlpha = d.opacity;
+        ctx.beginPath();
+        ctx.moveTo(d.x, d.y);
+        ctx.lineTo(d.x + 1.5, d.y + d.length);
+        ctx.stroke();
+    });
+    ctx.globalAlpha = 1;
+}
+
+// ================================================================
+//  CLOUD SYSTEM
+// ================================================================
+let clouds = [];
+function initClouds() {
+    clouds = [];
+    for (let i = 0; i < 8; i++) {
+        clouds.push({
+            x: Math.random() * 2000 - 200,
+            y: 30 + Math.random() * 200,
+            w: 120 + Math.random() * 200,
+            h: 40 + Math.random() * 50,
+            speed: 0.15 + Math.random() * 0.3,
+            opacity: 0.15 + Math.random() * 0.25,
+        });
+    }
+}
+
+function updateClouds() {
+    clouds.forEach(c => {
+        c.x += c.speed;
+        if (c.x > W + 300) c.x = -c.w - 100;
+    });
+}
+
+function drawClouds(ctx) {
+    clouds.forEach(c => {
+        ctx.globalAlpha = c.opacity;
+        ctx.fillStyle = '#94a3b8';
+        ctx.beginPath();
+        ctx.ellipse(c.x, c.y, c.w / 2, c.h / 2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(c.x - c.w * 0.25, c.y + 5, c.w * 0.3, c.h * 0.4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(c.x + c.w * 0.25, c.y + 3, c.w * 0.35, c.h * 0.45, 0, 0, Math.PI * 2);
+        ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+}
+
+// ================================================================
+//  GAME STATE
+// ================================================================
+let gameState = {
+    phase: 'menu', // menu, tutorial, waveIntro, playing, waveComplete, gameOver, victory
+    score: 0,
+    totalPairs: 0,
+    floodLevel: 0,
+    currentWave: 0,
+    animalQueue: [],
+    queueIndex: 0,
+    pairedAnimals: new Set(),
+    spawnCooldown: 0,
+    canSpawn: true,
+    waterY: 0,
+};
+
+// ================================================================
+//  CANVAS SETUP
+// ================================================================
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+let W, H, arkCenterX, arkCenterY;
+
+function resizeCanvas() {
+    W = canvas.width = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+    arkCenterX = W / 2;
+    arkCenterY = H * 0.58;
+}
+resizeCanvas();
+window.addEventListener('resize', () => {
+    resizeCanvas();
+    if (arkBody) {
+        Body.setPosition(arkBody, { x: arkCenterX, y: arkCenterY });
+    }
+    initRain(250);
+    initClouds();
+});
+
+// ================================================================
+//  PHYSICS ENGINE
+// ================================================================
+let engine, runner, arkBody, pivot;
+let allConstraints = [];
+let allAnimalBodies = [];
+
+function initPhysics() {
+    engine = Engine.create({
+        gravity: { x: 0, y: CONFIG.gravity }
+    });
+    runner = Runner.create({ delta: 1000 / 60 });
+
+    const w = CONFIG.arkWidth;
+    const h = CONFIG.arkHeight;
+    const wt = CONFIG.wallThickness;
+    const wh = CONFIG.wallHeight;
+
+    const bottom = Bodies.rectangle(0, 0, w, h, {
+        friction: 1.0, frictionStatic: 1.5,
+        render: { fillStyle: '#92400e' },
+        label: 'ark-bottom',
+    });
+    const left = Bodies.rectangle(-w/2 - wt/2, -h/2 - wh/2, wt, wh, {
+        friction: 1.0, frictionStatic: 1.5,
+        render: { fillStyle: '#92400e' },
+        label: 'ark-left',
+    });
+    const right = Bodies.rectangle(w/2 + wt/2, -h/2 - wh/2, wt, wh, {
+        friction: 1.0, frictionStatic: 1.5,
+        render: { fillStyle: '#92400e' },
+        label: 'ark-right',
+    });
+
+    arkBody = Body.create({
+        parts: [bottom, left, right],
+        friction: 1.0,
+        frictionAir: 0.005,
+        label: 'ark',
+    });
+    Body.setPosition(arkBody, { x: arkCenterX, y: arkCenterY });
+    Body.setAngle(arkBody, 0);
+
+    pivot = Constraint.create({
+        pointA: { x: arkCenterX, y: arkCenterY },
+        bodyB: arkBody,
+        stiffness: 0.08,
+        damping: 0.08,
+        length: 0,
+        render: { visible: false },
+    });
+
+    Composite.add(engine.world, [arkBody, pivot]);
+    allConstraints = [];
+    allAnimalBodies = [];
+
+    Events.on(engine, 'collisionStart', handleCollision);
+    Events.on(engine, 'beforeUpdate', gameUpdate);
+}
+
+function clearPhysics() {
+    // Remove all animal bodies
+    allAnimalBodies.forEach(b => {
+        Composite.remove(engine.world, b);
+    });
+    allAnimalBodies = [];
+    // Remove pair constraints
+    allConstraints.forEach(c => {
+        Composite.remove(engine.world, c);
+    });
+    allConstraints = [];
+    // Reset ark
+    if (arkBody) {
+        Body.setPosition(arkBody, { x: arkCenterX, y: arkCenterY });
+        Body.setAngle(arkBody, 0);
+        Body.setAngularVelocity(arkBody, 0);
+        Body.setVelocity(arkBody, { x: 0, y: 0 });
+    }
+    if (pivot) {
+        pivot.pointA.x = arkCenterX;
+        pivot.pointA.y = arkCenterY;
+    }
+}
+
+function destroyPhysics() {
+    if (runner) Runner.stop(runner);
+    if (engine) Engine.clear(engine);
+    engine = null; runner = null; arkBody = null; pivot = null;
+    allAnimalBodies = []; allConstraints = [];
+}
+
+// ================================================================
+//  COLLISION HANDLING
+// ================================================================
+function handleCollision(event) {
+    if (gameState.phase !== 'playing') return;
+    event.pairs.forEach(pair => {
+        const { bodyA, bodyB } = pair;
+        const aIsAnimal = bodyA.isAnimal && !bodyA.isPaired;
+        const bIsAnimal = bodyB.isAnimal && !bodyB.isPaired;
+
+        // Pair matching
+        if (aIsAnimal && bIsAnimal && bodyA.animalType === bodyB.animalType) {
+            createPair(bodyA, bodyB);
+            return;
+        }
+
+        // Impact effects
+        if (bodyA === arkBody || bodyB === arkBody) {
+            const animal = bodyA === arkBody ? bodyB : bodyA;
+            if (animal.isAnimal && !animal.hasLanded) {
+                animal.hasLanded = true;
+                const typeData = CONFIG.animalTypes[animal.animalType];
+                const impact = typeData.density * 500;
+                if (impact > 8) {
+                    audio.creak();
+                    particles.emit(animal.position.x, animal.position.y, 5, {
+                        color: '#d4a373', spread: 3, life: 0.5, size: 2, gravity: 0.05
+                    });
+                } else {
+                    audio.thud();
+                }
+            }
+        }
+    });
+}
+
+function createPair(a, b) {
+    const c = Constraint.create({
+        bodyA: a, bodyB: b,
+        stiffness: 0.5,
+        damping: 0.3,
+        length: a.circleRadius + b.circleRadius,
+        render: { visible: false },
+    });
+    c.isPair = true;
+    Composite.add(engine.world, c);
+    allConstraints.push(c);
+    a.isPaired = true;
+    b.isPaired = true;
+    gameState.pairedAnimals.add(a.id);
+    gameState.pairedAnimals.add(b.id);
+    gameState.score += 100;
+    gameState.totalPairs++;
+
+    audio.ding();
+    showToast('+100 Pair!', 'green');
+    particles.emit((a.position.x + b.position.x)/2, (a.position.y + b.position.y)/2, 12, {
+        color: '#fbbf24', spread: 5, life: 0.8, size: 3, upward: 2
+    });
+    updateHUD();
+    checkWaveComplete();
+}
+
+// ================================================================
+//  ANIMAL SPAWNING
+// ================================================================
+function spawnAnimal(x, type) {
+    if (!type) type = getCurrentAnimalType();
+    if (gameState.phase !== 'playing' || !gameState.canSpawn || !type) return;
+    const typeData = CONFIG.animalTypes[type];
+    const animal = Bodies.circle(x, 40, typeData.radius, {
+        density: typeData.density,
+        restitution: 0,
+        friction: 0.6,
+        frictionStatic: 0.8,
+        frictionAir: 0.04,
+        label: typeData.label,
+        render: { fillStyle: typeData.bgColor },
+    });
+    animal.isAnimal = true;
+    animal.animalType = type;
+    animal.animalEmoji = typeData.emoji;
+    animal.animalColor = typeData.color;
+    animal.isPaired = false;
+    animal.hasLanded = false;
+
+    Composite.add(engine.world, animal);
+    allAnimalBodies.push(animal);
+    gameState.canSpawn = false;
+    gameState.spawnCooldown = 300; // ms cooldown
+
+    advanceQueue();
+    updateHUD();
+    updateQueueDisplay();
+}
+
+// ================================================================
+//  QUEUE MANAGEMENT
+// ================================================================
+function buildQueue(waveDef) {
+    const queue = [];
+    for (const [type, count] of Object.entries(waveDef.animals)) {
+        for (let i = 0; i < count; i++) queue.push(type);
+    }
+    // Shuffle
+    for (let i = queue.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [queue[i], queue[j]] = [queue[j], queue[i]];
+    }
+    gameState.animalQueue = queue;
+    gameState.queueIndex = 0;
+}
+
+function advanceQueue() {
+    gameState.queueIndex++;
+    if (gameState.queueIndex >= gameState.animalQueue.length) {
+        gameState.canSpawn = false; // No more animals
+    }
+}
+
+function getCurrentAnimalType() {
+    if (gameState.queueIndex < gameState.animalQueue.length) {
+        return gameState.animalQueue[gameState.queueIndex];
+    }
+    return null;
+}
+
+function getPreviewAnimals() {
+    const result = [];
+    for (let i = 0; i < 5; i++) {
+        const idx = gameState.queueIndex + i;
+        if (idx < gameState.animalQueue.length) {
+            result.push(gameState.animalQueue[idx]);
+        }
+    }
+    return result;
+}
+
+// ================================================================
+//  WAVE SYSTEM
+// ================================================================
+function startWave(waveIndex) {
+    const waveDef = WAVES[waveIndex];
+    gameState.currentWave = waveIndex;
+    gameState.floodLevel = 0;
+    gameState.pairedAnimals = new Set();
+    gameState.canSpawn = true;
+    gameState.spawnCooldown = 0;
+    waveCompleteCheckTimer = 0;
+    autoPairTimer = 0;
+
+    // Clear previous physics objects
+    if (engine) clearPhysics();
+
+    // Init physics if needed
+    if (!engine) initPhysics();
+
+    buildQueue(waveDef);
+    updateHUD();
+    updateQueueDisplay();
+
+    // Show wave intro
+    gameState.phase = 'waveIntro';
+    showScreen('wave-screen');
+
+    document.getElementById('wave-intro-subtitle').textContent = `WAVE ${waveDef.id} OF ${WAVES.length}`;
+    document.getElementById('wave-intro-title').textContent = waveDef.name;
+    document.getElementById('wave-intro-ref').textContent = waveDef.ref;
+    document.getElementById('wave-intro-scripture').textContent = waveDef.scripture;
+    document.getElementById('wave-intro-desc').textContent = waveDef.desc;
+}
+
+function beginPlaying() {
+    gameState.phase = 'playing';
+    hideAllScreens();
+    document.getElementById('hud').classList.remove('hidden');
+    document.getElementById('wave-hud').classList.remove('hidden');
+    document.getElementById('queue-display').classList.remove('hidden');
+
+    document.getElementById('wave-num').textContent = `WAVE ${WAVES[gameState.currentWave].id} / ${WAVES.length}`;
+    document.getElementById('wave-name-display').textContent = WAVES[gameState.currentWave].name;
+
+    try { Runner.run(runner, engine); } catch(e) {}
+    audio.init();
+    audio.startRain();
+}
+
+let waveCompleteCheckTimer = 0;
+let autoPairTimer = 0;
+
+function checkWaveComplete() {
+    if (gameState.phase !== 'playing') return;
+    const waveDef = WAVES[gameState.currentWave];
+    let totalAnimalCount = 0;
+    for (const count of Object.values(waveDef.animals)) totalAnimalCount += count;
+
+    const allPaired = gameState.pairedAnimals.size >= totalAnimalCount;
+
+    if (allPaired) {
+        if (!waveCompleteCheckTimer) {
+            waveCompleteCheckTimer = setTimeout(() => {
+                waveCompleteCheckTimer = 0;
+                if (gameState.phase === 'playing') completeWave();
+            }, 600);
+        }
+    }
+    
+    // Auto-pair remaining animals after 20 seconds of no progress
+    const allSpawned = gameState.queueIndex >= gameState.animalQueue.length;
+    if (allSpawned && !allPaired && !autoPairTimer) {
+        autoPairTimer = setTimeout(() => {
+            autoPairTimer = 0;
+            if (gameState.phase !== 'playing') return;
+            const unpaired = allAnimalBodies.filter(b => !b.isPaired);
+            // Group by type
+            const groups = {};
+            unpaired.forEach(b => {
+                if (!groups[b.animalType]) groups[b.animalType] = [];
+                groups[b.animalType].push(b);
+            });
+            // Pair same-type animals
+            showToast('The animals found their partners!', 'green');
+            for (const [type, bodies] of Object.entries(groups)) {
+                for (let i = 0; i < bodies.length - 1; i += 2) {
+                    createPair(bodies[i], bodies[i + 1]);
+                }
+            }
+        }, 12000);
+    }
+    if (allPaired && autoPairTimer) {
+        clearTimeout(autoPairTimer);
+        autoPairTimer = 0;
+    }
+}
+
+function completeWave() {
+    const waveDef = WAVES[gameState.currentWave];
+    gameState.phase = 'waveComplete';
+    audio.waveComplete();
+
+    // Count pairs for this wave
+    let pairsInWave = 0;
+    for (const count of Object.values(waveDef.animals)) pairsInWave += count / 2;
+    gameState.score += Math.floor((100 - gameState.floodLevel) * 5); // flood bonus
+
+    showScreen('wave-complete-screen');
+    document.getElementById('wave-complete-name').textContent = waveDef.name;
+    document.getElementById('wave-complete-pairs').textContent = pairsInWave + ' Pairs';
+    document.getElementById('wave-complete-ref').textContent = waveDef.ref;
+    document.getElementById('wave-complete-scripture').textContent = waveDef.scripture;
+
+    updateHUD();
+}
+
+function nextWave() {
+    const nextIdx = gameState.currentWave + 1;
+    if (nextIdx >= WAVES.length) {
+        showVictory();
+    } else {
+        startWave(nextIdx);
+    }
+}
+
+function triggerGameOver(reason) {
+    if (gameState.phase === 'gameOver' || gameState.phase === 'victory') return;
+    gameState.phase = 'gameOver';
+    audio.gameOver();
+    audio.stopRain();
+
+    // Save high score
+    let best = parseInt(localStorage.getItem('ark-architect-best') || '0');
+    if (gameState.score > best) {
+        best = gameState.score;
+        localStorage.setItem('ark-architect-best', best);
+    }
+
+    setTimeout(() => {
+        showScreen('gameover-screen');
+        document.getElementById('gameover-reason').textContent = reason;
+        document.getElementById('gameover-score').textContent = gameState.score;
+        document.getElementById('gameover-best').textContent = best;
+        document.getElementById('hud').classList.add('hidden');
+        document.getElementById('wave-hud').classList.add('hidden');
+        document.getElementById('queue-display').classList.add('hidden');
+    }, 1200);
+}
+
+function showVictory() {
+    gameState.phase = 'victory';
+    audio.victory();
+    audio.stopRain();
+
+    let best = parseInt(localStorage.getItem('ark-architect-best') || '0');
+    if (gameState.score > best) {
+        best = gameState.score;
+        localStorage.setItem('ark-architect-best', best);
+    }
+
+    setTimeout(() => {
+        showScreen('victory-screen');
+        document.getElementById('victory-score').textContent = gameState.score;
+        document.getElementById('victory-pairs').textContent = gameState.totalPairs + ' Pairs';
+        document.getElementById('hud').classList.add('hidden');
+        document.getElementById('wave-hud').classList.add('hidden');
+        document.getElementById('queue-display').classList.add('hidden');
+    }, 800);
+}
+
+// ================================================================
+//  GAME UPDATE LOOP
+// ================================================================
+let lastTime = 0;
+let lightningTimer = 0;
+let lightningFlash = 0;
+
+function gameUpdate() {
+    if (gameState.phase !== 'playing' || !arkBody) return;
+
+    const waveDef = WAVES[gameState.currentWave];
+    const now = Date.now();
+
+    // Spawn cooldown
+    if (!gameState.canSpawn && gameState.queueIndex < gameState.animalQueue.length) {
+        gameState.spawnCooldown -= 16;
+        if (gameState.spawnCooldown <= 0) {
+            gameState.canSpawn = true;
+        }
+    }
+
+    // Flood increase
+    gameState.floodLevel += waveDef.floodSpeed;
+    if (gameState.floodLevel > waveDef.maxFlood) gameState.floodLevel = waveDef.maxFlood;
+
+    // Water Y position (visual)
+    gameState.waterY = H * 0.75 - (gameState.floodLevel / 100) * H * 0.4;
+
+    // Buoyancy torque
+    const currentAngle = arkBody.angle;
+    // Angular damping for stability
+    Body.setAngularVelocity(arkBody, arkBody.angularVelocity * 0.995);
+    
+    if (Math.abs(currentAngle) < CONFIG.criticalAngle) {
+        const strength = CONFIG.buoyancyStrength * (1 + gameState.floodLevel / 200);
+        const restoringTorque = -currentAngle * strength * arkBody.mass;
+        Body.setAngularVelocity(arkBody, arkBody.angularVelocity + restoringTorque);
+    } else {
+        // Capsize!
+        triggerGameOver("The Ark capsized in the raging flood!");
+        return;
+    }
+
+    // Dynamic sway
+    const swayAmount = Math.sin(now * 0.0008) * (gameState.floodLevel / 150) * waveDef.swayMul;
+    pivot.pointA.x = arkCenterX + swayAmount * 60;
+
+    // Check for fallen animals
+    allAnimalBodies.forEach(body => {
+        if (body.position.y > H + 80 || body.position.x < -150 || body.position.x > W + 150) {
+            audio.splash();
+            triggerGameOver("An animal fell into the flood waters!");
+        }
+    });
+    
+    // Gentle attraction between unpaired animals of same type + random jostling
+    if (gameState.queueIndex >= gameState.animalQueue.length) {
+        const unpaired = allAnimalBodies.filter(b => !b.isPaired);
+        for (let i = 0; i < unpaired.length; i++) {
+            for (let j = i + 1; j < unpaired.length; j++) {
+                if (unpaired[i].animalType === unpaired[j].animalType) {
+                    const dx = unpaired[j].position.x - unpaired[i].position.x;
+                    const dy = unpaired[j].position.y - unpaired[i].position.y;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    if (dist > 1 && dist < 400) {
+                        const force = 0.0015;
+                        Body.applyForce(unpaired[i], unpaired[i].position, 
+                            { x: (dx / dist) * force, y: (dy / dist) * force });
+                        Body.applyForce(unpaired[j], unpaired[j].position, 
+                            { x: -(dx / dist) * force, y: -(dy / dist) * force });
+                    }
+                }
+            }
+        }
+        // Random jostle to help animals find each other
+        if (unpaired.length > 0 && Math.random() < 0.08) {
+            const target = unpaired[Math.floor(Math.random() * unpaired.length)];
+            Body.setVelocity(target, {
+                x: target.velocity.x + (Math.random() - 0.5) * 2.0,
+                y: target.velocity.y - Math.random() * 1.2
+            });
+        }
+    }
+
+    // Lightning
+    lightningTimer -= 16;
+    if (lightningTimer <= 0) {
+        const chance = 0.0005 * (gameState.floodLevel / 50);
+        if (Math.random() < chance) {
+            lightningFlash = 0.7;
+            lightningTimer = 3000 + Math.random() * 5000;
+            audio.thunder();
+        }
+    }
+    if (lightningFlash > 0) lightningFlash -= 0.03;
+
+    // Rain volume
+    audio.setRainVolume(0.02 + (gameState.floodLevel / 100) * 0.06);
+
+    updateHUD();
+}
+
+// ================================================================
+//  RENDERING
+// ================================================================
+function drawSky() {
+    const floodRatio = gameState.floodLevel / 100;
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    const r1 = Math.floor(100 - floodRatio * 70);
+    const g1 = Math.floor(160 - floodRatio * 100);
+    const b1 = Math.floor(210 - floodRatio * 80);
+    grad.addColorStop(0, `rgb(${r1}, ${g1}, ${b1})`);
+    grad.addColorStop(0.5, `rgb(${Math.floor(70 - floodRatio*40)}, ${Math.floor(100 - floodRatio*60)}, ${Math.floor(140 - floodRatio*50)})`);
+    grad.addColorStop(1, `rgb(${Math.floor(20 + floodRatio*5)}, ${Math.floor(30 + floodRatio*10)}, ${Math.floor(60 + floodRatio*15)})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+}
+
+function drawSun() {
+    const floodRatio = gameState.floodLevel / 100;
+    const sunX = W * 0.82;
+    const sunY = 60 + floodRatio * 30;
+    const sunAlpha = Math.max(0.05, 0.4 - floodRatio * 0.35);
+    ctx.globalAlpha = sunAlpha;
+    const sunGrad = ctx.createRadialGradient(sunX, sunY, 10, sunX, sunY, 60);
+    sunGrad.addColorStop(0, '#fef08a');
+    sunGrad.addColorStop(0.5, 'rgba(253, 224, 71, 0.3)');
+    sunGrad.addColorStop(1, 'rgba(253, 224, 71, 0)');
+    ctx.fillStyle = sunGrad;
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, 60, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+}
+
+function drawWaterSurface() {
+    const baseY = gameState.waterY || H * 0.75;
+    const time = Date.now() * 0.002;
+    const floodRatio = gameState.floodLevel / 100;
+
+    ctx.beginPath();
+    ctx.moveTo(-5, baseY);
+    for (let x = -5; x <= W + 5; x += 4) {
+        const wave1 = Math.sin(x * 0.015 + time) * (6 + floodRatio * 8);
+        const wave2 = Math.sin(x * 0.025 + time * 1.3) * (3 + floodRatio * 4);
+        const wave3 = Math.sin(x * 0.008 + time * 0.6) * (4 + floodRatio * 5);
+        ctx.lineTo(x, baseY + wave1 + wave2 + wave3);
+    }
+    ctx.lineTo(W + 5, H + 5);
+    ctx.lineTo(-5, H + 5);
+    ctx.closePath();
+
+    const waterGrad = ctx.createLinearGradient(0, baseY - 20, 0, H);
+    waterGrad.addColorStop(0, `rgba(30, 58, 138, ${0.6 + floodRatio * 0.3})`);
+    waterGrad.addColorStop(0.3, `rgba(29, 78, 216, ${0.7 + floodRatio * 0.2})`);
+    waterGrad.addColorStop(1, `rgba(15, 23, 42, 0.95)`);
+    ctx.fillStyle = waterGrad;
+    ctx.fill();
+
+    // Surface highlight
+    ctx.beginPath();
+    for (let x = -5; x <= W + 5; x += 4) {
+        const wave1 = Math.sin(x * 0.015 + time) * (6 + floodRatio * 8);
+        const wave2 = Math.sin(x * 0.025 + time * 1.3) * (3 + floodRatio * 4);
+        const wave3 = Math.sin(x * 0.008 + time * 0.6) * (4 + floodRatio * 5);
+        const y = baseY + wave1 + wave2 + wave3;
+        if (x === -5) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = `rgba(147, 197, 253, ${0.3 + floodRatio * 0.2})`;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+}
+
+function drawArkBody() {
+    if (!arkBody) return;
+    ctx.save();
+    ctx.translate(arkBody.position.x, arkBody.position.y);
+    ctx.rotate(arkBody.angle);
+
+    const w = CONFIG.arkWidth;
+    const h = CONFIG.arkHeight;
+    const wt = CONFIG.wallThickness;
+    const wh = CONFIG.wallHeight;
+
+    // === Bottom hull (boat shape) ===
+    ctx.beginPath();
+    ctx.moveTo(-w/2, -h/2);
+    ctx.lineTo(-w/2, h/4);
+    ctx.quadraticCurveTo(-w/4, h/2 + 12, 0, h/2 + 15);
+    ctx.quadraticCurveTo(w/4, h/2 + 12, w/2, h/4);
+    ctx.lineTo(w/2, -h/2);
+    ctx.closePath();
+
+    const hullGrad = ctx.createLinearGradient(0, -h/2, 0, h/2 + 15);
+    hullGrad.addColorStop(0, '#b45309');
+    hullGrad.addColorStop(0.4, '#92400e');
+    hullGrad.addColorStop(1, '#78350f');
+    ctx.fillStyle = hullGrad;
+    ctx.fill();
+    ctx.strokeStyle = '#451a03';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Hull planks
+    ctx.strokeStyle = 'rgba(69, 26, 3, 0.25)';
+    ctx.lineWidth = 1;
+    for (let y = -h/2 + 8; y < h/2; y += 10) {
+        ctx.beginPath();
+        ctx.moveTo(-w/2 + 3, y);
+        ctx.lineTo(w/2 - 3, y);
+        ctx.stroke();
+    }
+
+    // Deck line
+    ctx.strokeStyle = '#d4a373';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-w/2, -h/2);
+    ctx.lineTo(w/2, -h/2);
+    ctx.stroke();
+
+    // === Left wall ===
+    const lwGrad = ctx.createLinearGradient(-w/2 - wt, 0, -w/2, 0);
+    lwGrad.addColorStop(0, '#78350f');
+    lwGrad.addColorStop(0.5, '#92400e');
+    lwGrad.addColorStop(1, '#a3541a');
+    ctx.fillStyle = lwGrad;
+    ctx.fillRect(-w/2 - wt, -h/2 - wh, wt, wh + h/4);
+    ctx.strokeStyle = '#451a03';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(-w/2 - wt, -h/2 - wh, wt, wh + h/4);
+
+    // Left wall planks
+    ctx.strokeStyle = 'rgba(69, 26, 3, 0.2)';
+    ctx.lineWidth = 1;
+    for (let y = -h/2 - wh + 12; y < -h/2; y += 12) {
+        ctx.beginPath();
+        ctx.moveTo(-w/2 - wt + 2, y);
+        ctx.lineTo(-w/2 - 2, y);
+        ctx.stroke();
+    }
+
+    // === Right wall ===
+    const rwGrad = ctx.createLinearGradient(w/2, 0, w/2 + wt, 0);
+    rwGrad.addColorStop(0, '#a3541a');
+    rwGrad.addColorStop(0.5, '#92400e');
+    rwGrad.addColorStop(1, '#78350f');
+    ctx.fillStyle = rwGrad;
+    ctx.fillRect(w/2, -h/2 - wh, wt, wh + h/4);
+    ctx.strokeStyle = '#451a03';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(w/2, -h/2 - wh, wt, wh + h/4);
+
+    // Right wall planks
+    ctx.strokeStyle = 'rgba(69, 26, 3, 0.2)';
+    for (let y = -h/2 - wh + 12; y < -h/2; y += 12) {
+        ctx.beginPath();
+        ctx.moveTo(w/2 + 2, y);
+        ctx.lineTo(w/2 + wt - 2, y);
+        ctx.stroke();
+    }
+
+    // Rope details
+    ctx.strokeStyle = '#d4a373';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(-w/2 + 5, -h/2 - wh + 5);
+    ctx.lineTo(w/2 - 5, -h/2 - wh + 5);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.restore();
+}
+
+function drawAnimals() {
+    allAnimalBodies.forEach(body => {
+        if (!body.isAnimal) return;
+        ctx.save();
+        ctx.translate(body.position.x, body.position.y);
+        ctx.rotate(body.angle);
+
+        const r = body.circleRadius;
+        const typeData = CONFIG.animalTypes[body.animalType];
+
+        // Shadow
+        ctx.beginPath();
+        ctx.arc(2, 2, r, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(0,0,0,0.2)';
+        ctx.fill();
+
+        // Main circle
+        const bodyGrad = ctx.createRadialGradient(-r*0.3, -r*0.3, r*0.1, 0, 0, r);
+        bodyGrad.addColorStop(0, body.animalColor);
+        bodyGrad.addColorStop(1, typeData.bgColor);
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fillStyle = bodyGrad;
+        ctx.fill();
+
+        // Border
+        ctx.strokeStyle = body.isPaired ? '#fbbf24' : 'rgba(255,255,255,0.25)';
+        ctx.lineWidth = body.isPaired ? 3 : 1.5;
+        ctx.stroke();
+
+        // Paired glow
+        if (body.isPaired) {
+            ctx.beginPath();
+            ctx.arc(0, 0, r + 4, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(251, 191, 36, 0.3)';
+            ctx.lineWidth = 4;
+            ctx.stroke();
+        }
+
+        // Emoji
+        ctx.font = `${Math.floor(r * 1.3)}px serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(body.animalEmoji, 0, 1);
+
+        ctx.restore();
+    });
+
+    // Draw pair constraints
+    allConstraints.forEach(c => {
+        if (!c.isPair) return;
+        ctx.beginPath();
+        ctx.moveTo(c.bodyA.position.x, c.bodyA.position.y);
+        ctx.lineTo(c.bodyB.position.x, c.bodyB.position.y);
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.4)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([3, 3]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+    });
+}
+
+function drawPreview() {
+    if (gameState.phase !== 'playing') return;
+    const type = getCurrentAnimalType();
+    if (!type) return;
+    const typeData = CONFIG.animalTypes[type];
+    const r = typeData.radius;
+
+    ctx.save();
+    ctx.globalAlpha = 0.4;
+    ctx.beginPath();
+    ctx.arc(mouseX, mouseY - 80, r, 0, Math.PI * 2);
+    ctx.fillStyle = typeData.bgColor;
+    ctx.fill();
+    ctx.strokeStyle = typeData.color;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 5]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = `${Math.floor(r * 1.3)}px serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(typeData.emoji, mouseX, mouseY - 79);
+    ctx.globalAlpha = 1;
+
+    // Drop line
+    ctx.beginPath();
+    ctx.setLineDash([4, 8]);
+    ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+    ctx.lineWidth = 1;
+    ctx.moveTo(mouseX, mouseY - 80 + r);
+    ctx.lineTo(mouseX, H);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.restore();
+}
+
+function drawLightning() {
+    if (lightningFlash <= 0) return;
+    ctx.globalAlpha = lightningFlash * 0.6;
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(0, 0, W, H);
+
+    // Lightning bolt
+    if (lightningFlash > 0.4) {
+        ctx.globalAlpha = lightningFlash;
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        let bx = W * (0.2 + Math.random() * 0.6);
+        let by = 0;
+        ctx.moveTo(bx, by);
+        while (by < H * 0.5) {
+            bx += (Math.random() - 0.5) * 40;
+            by += 15 + Math.random() * 25;
+            ctx.lineTo(bx, by);
+        }
+        ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+}
+
+// Main render loop
+function render(timestamp) {
+    const dt = Math.min((timestamp - lastTime) / 1000, 0.05);
+    lastTime = timestamp;
+
+    ctx.clearRect(0, 0, W, H);
+
+    // Background
+    drawSky();
+    drawSun();
+    drawClouds();
+
+    // Behind ark elements
+    drawRain(ctx);
+
+    // Game elements
+    if (arkBody) {
+        drawArkBody();
+        drawAnimals();
+    }
+
+    // Water (in front)
+    drawWaterSurface();
+
+    // Effects
+    drawLightning();
+    particles.update(dt);
+    particles.draw(ctx);
+
+    // Preview
+    drawPreview();
+
+    // Update ambient systems
+    updateClouds();
+    updateRain(dt);
+
+    requestAnimationFrame(render);
+}
+
+// ================================================================
+//  HUD UPDATES
+// ================================================================
+function updateHUD() {
+    document.getElementById('score-display').textContent = gameState.score;
+    document.getElementById('flood-bar').style.width = gameState.floodLevel + '%';
+
+    const type = getCurrentAnimalType();
+    if (type) {
+        const td = CONFIG.animalTypes[type];
+        document.getElementById('next-animal-emoji').textContent = td.emoji;
+        document.getElementById('next-animal-name').textContent = td.label;
+        document.getElementById('next-animal-name').style.color = td.color;
+    } else {
+        document.getElementById('next-animal-emoji').textContent = '--';
+        document.getElementById('next-animal-name').textContent = 'Waiting...';
+        document.getElementById('next-animal-name').style.color = '#94a3b8';
+    }
+
+    // Pairs tracker
+    const waveDef = WAVES[gameState.currentWave];
+    if (waveDef) {
+        const pairsDiv = document.getElementById('pairs-tracker');
+        let html = '';
+        for (const [type, count] of Object.entries(waveDef.animals)) {
+            const td = CONFIG.animalTypes[type];
+            const pairCount = count / 2;
+            for (let i = 0; i < pairCount; i++) {
+                html += `<div class="pair-slot">${td.emoji}</div>`;
+            }
+        }
+        pairsDiv.innerHTML = html;
+    }
+}
+
+function updateQueueDisplay() {
+    const container = document.getElementById('queue-display');
+    let html = '<span class="queue-label">Next</span>';
+    const previews = getPreviewAnimals();
+    previews.forEach((type, i) => {
+        const td = CONFIG.animalTypes[type];
+        const active = i === 0 ? ' active' : '';
+        html += `<div class="queue-animal${active}">${td.emoji}</div>`;
+    });
+    container.innerHTML = html;
+}
+
+// ================================================================
+//  UI / SCREEN MANAGEMENT
+// ================================================================
+function showScreen(id) {
+    document.querySelectorAll('.overlay').forEach(el => el.classList.add('hidden'));
+    document.getElementById(id).classList.remove('hidden');
+}
+
+function hideAllScreens() {
+    document.querySelectorAll('.overlay').forEach(el => el.classList.add('hidden'));
+}
+
+function showTutorial() {
+    gameState.phase = 'tutorial';
+    showScreen('tutorial-screen');
+}
+
+function hideTutorial() {
+    gameState.phase = 'menu';
+    showScreen('start-screen');
+}
+
+function showToast(msg, colorClass) {
+    const container = document.getElementById('toast-container');
+    const toast = document.createElement('div');
+    toast.className = `toast ${colorClass ? 'toast-' + colorClass : ''}`;
+    toast.textContent = msg;
+    container.appendChild(toast);
+    setTimeout(() => toast.remove(), 1600);
+}
+
+// ================================================================
+//  INPUT HANDLING
+// ================================================================
+let mouseX = W / 2, mouseY = H / 2;
+
+canvas.addEventListener('mousemove', (e) => {
+    mouseX = e.clientX;
+    mouseY = e.clientY;
+});
+
+canvas.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    mouseX = e.touches[0].clientX;
+    mouseY = e.touches[0].clientY;
+}, { passive: false });
+
+canvas.addEventListener('mousedown', handleClick);
+canvas.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    mouseX = e.touches[0].clientX;
+    mouseY = e.touches[0].clientY;
+    handleClick(e);
+}, { passive: false });
+
+function handleClick(e) {
+    audio.init();
+
+    if (gameState.phase === 'waveIntro') {
+        beginPlaying();
+        return;
+    }
+
+    if (gameState.phase === 'playing') {
+        const type = getCurrentAnimalType();
+        if (type && gameState.canSpawn) {
+            spawnAnimal(mouseX, type);
+        }
+    }
+}
+
+// Keyboard
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+        if (gameState.phase === 'playing') {
+            // Could add pause
+        }
+    }
+});
+
+// ================================================================
+//  GAME FLOW
+// ================================================================
+function startGame() {
+    audio.init();
+    if (waveCompleteCheckTimer) { clearTimeout(waveCompleteCheckTimer); waveCompleteCheckTimer = 0; }
+    if (autoPairTimer) { clearTimeout(autoPairTimer); autoPairTimer = 0; }
+    gameState.score = 0;
+    gameState.totalPairs = 0;
+    gameState.floodLevel = 0;
+    gameState.currentWave = 0;
+    gameState.phase = 'menu';
+    gameState.waterY = 0;
+    lightningFlash = 0;
+    lightningTimer = 0;
+    particles.particles = [];
+
+    if (engine) destroyPhysics();
+    initPhysics();
+    startWave(0);
+}
+
+function restartGame() {
+    hideAllScreens();
+    if (runner) Runner.stop(runner);
+    destroyPhysics();
+    particles.particles = [];
+    lightningFlash = 0;
+    startGame();
+}
+
+function goToMenu() {
+    hideAllScreens();
+    if (runner) Runner.stop(runner);
+    destroyPhysics();
+    particles.particles = [];
+    lightningFlash = 0;
+    gameState.phase = 'menu';
+    document.getElementById('hud').classList.add('hidden');
+    document.getElementById('wave-hud').classList.add('hidden');
+    document.getElementById('queue-display').classList.add('hidden');
+    showScreen('start-screen');
+}
+
+// ================================================================
+//  INITIALIZATION
+// ================================================================
+initRain(250);
+initClouds();
+requestAnimationFrame(render);
+</script>
+</body>
+</html>
